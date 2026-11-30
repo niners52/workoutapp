@@ -45,6 +45,7 @@ import {
   pushAllToCloud,
   isAuthenticated as checkIsAuthenticated,
   SyncProgress,
+  syncDeleteWorkout,
 } from '../services/syncService';
 import { format } from 'date-fns';
 import {
@@ -2181,6 +2182,7 @@ export function SettingsScreen() {
                                     style: 'destructive',
                                     onPress: async () => {
                                       await deleteWorkout(w.id);
+                                syncDeleteWorkout(w.id).catch(e => console.log('Sync error:', e));
                                       await clearActiveWorkoutState();
                                       await refreshAll();
                                       loadIncompleteWorkouts();
@@ -2239,6 +2241,7 @@ export function SettingsScreen() {
                             onPress: async () => {
                               for (const w of incompleteWorkouts) {
                                 await deleteWorkout(w.id);
+                                syncDeleteWorkout(w.id).catch(e => console.log('Sync error:', e));
                               }
                               await clearActiveWorkoutState();
                               await refreshAll();

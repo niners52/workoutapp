@@ -81,7 +81,7 @@ interface ExerciseHistory {
 
 export function ActiveWorkoutScreen({ embedded }: { embedded?: boolean } = {}) {
   const navigation = useNavigation<NavigationProp>();
-  const { exercises, templates, userSettings, locations, workouts, sets, exerciseSwaps, getActiveRoutine, updateExercise, toggleExerciseFavorite, updateTemplate } = useData();
+  const { exercises, templates, userSettings, locations, workouts, sets, exerciseSwaps, getActiveRoutine, updateExercise, toggleExerciseFavorite, updateTemplate, refreshWorkouts } = useData();
   const {
     activeWorkout,
     isWorkoutActive,
@@ -595,6 +595,24 @@ export function ActiveWorkoutScreen({ embedded }: { embedded?: boolean } = {}) {
       }
     };
 
+    // Nothing logged: there is no workout to finish. Offer to drop it instead
+    // of saving an empty session.
+    if (activeWorkout.sets.length === 0) {
+      showAlert('No sets logged', 'There is nothing to save. Close this workout without saving it?', [
+        { text: 'Keep going', style: 'cancel' },
+        {
+          text: 'Close workout',
+          style: 'destructive',
+          onPress: async () => {
+            await cancelWorkout();
+            await refreshWorkouts();
+            if (!embedded) navigation.goBack();
+          },
+        },
+      ]);
+      return;
+    }
+
     // Finish means finish. Leaving exercises untouched is a normal way to
     // train (a short session now, the rest tonight), so that is not worth a
     // confirmation — whatever is left shows up on "Left this week" instead.
@@ -619,9 +637,12 @@ export function ActiveWorkoutScreen({ embedded }: { embedded?: boolean } = {}) {
   };
 
   const handleCancelWorkout = () => {
+    const empty = activeWorkout.sets.length === 0;
     showAlert(
       'Cancel Workout',
-      'Your progress will be saved but the workout won\'t be marked as complete.',
+      empty
+        ? 'Nothing is logged yet, so this workout will not be saved.'
+        : 'Your progress will be saved but the workout won\'t be marked as complete.',
       [
         { text: 'Keep Going', style: 'cancel' },
         {
@@ -629,6 +650,7 @@ export function ActiveWorkoutScreen({ embedded }: { embedded?: boolean } = {}) {
           style: 'destructive',
           onPress: async () => {
             await cancelWorkout();
+            await refreshWorkouts();
             if (!embedded) {
               navigation.goBack();
             }

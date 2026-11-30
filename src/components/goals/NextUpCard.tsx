@@ -8,8 +8,10 @@ import type { RotationState, SlotState } from '../../services/rotationWeek';
 
 interface NextUpCardProps {
   state: RotationState;
-  /** Start a rotation workout. Next up is the default; any slot can be picked. */
+  /** Start Next up. Only the Start button starts a workout. */
   onStart: (slot: SlotState) => void;
+  /** Look at a workout without starting it (tapping its name or a W chip). */
+  onPreview: (slot: SlotState) => void;
 }
 
 /**
@@ -17,22 +19,29 @@ interface NextUpCardProps {
  * lowest-numbered one that is not. The weekday is only a "usually" label —
  * W3 on a Thursday is still W3.
  */
-export function NextUpCard({ state, onStart }: NextUpCardProps) {
+export function NextUpCard({ state, onStart, onPreview }: NextUpCardProps) {
   const next = state.nextUp;
   const done = state.slots.filter(s => s.performed).length;
 
   return (
     <Card padding="none" style={styles.card}>
       <View style={styles.body}>
-        <View style={styles.info}>
+        <TouchableOpacity
+          style={styles.info}
+          onPress={() => next && onPreview(next)}
+          disabled={!next}
+          activeOpacity={0.7}
+          accessibilityLabel={next ? `See ${next.slot.label} before starting` : undefined}
+          testID="next-up-preview"
+        >
           <Text style={styles.kicker}>
             {next ? 'Next up' : 'Rotation done'} · {done} of {state.slots.length} this week
           </Text>
           <Text style={styles.title} numberOfLines={1}>
             {next ? `${next.slot.label} — ${next.template?.name ?? 'Missing template'}` : 'Flex is next'}
           </Text>
-          {next?.slot.usualDay != null && <Text style={styles.detail}>Usually {DAY_NAMES[next.slot.usualDay]}</Text>}
-        </View>
+          {next?.slot.usualDay != null && <Text style={styles.detail}>Usually {DAY_NAMES[next.slot.usualDay]} · tap to see it</Text>}
+        </TouchableOpacity>
         {next && (
           <TouchableOpacity style={styles.start} onPress={() => onStart(next)} activeOpacity={0.7} testID="next-up-start">
             <Ionicons name="play" size={16} color={colors.textOnPrimary} />
@@ -48,9 +57,9 @@ export function NextUpCard({ state, onStart }: NextUpCardProps) {
             <TouchableOpacity
               key={s.slot.id}
               style={[styles.chip, s.performed && styles.chipDone, isNext && styles.chipNext]}
-              onPress={() => onStart(s)}
+              onPress={() => onPreview(s)}
               activeOpacity={0.7}
-              accessibilityLabel={`Start ${s.slot.label}${s.performed ? ', already done this week' : ''}`}
+              accessibilityLabel={`See ${s.slot.label}${s.performed ? ', already done this week' : ''}`}
               testID={`next-up-slot-${s.slot.id}`}
             >
               <Text style={[styles.chipText, isNext && styles.chipTextNext]}>
