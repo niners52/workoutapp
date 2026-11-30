@@ -54,6 +54,7 @@ import {
   getActiveWorkoutState,
   clearActiveWorkoutState,
   upsertExerciseSwap,
+  deleteWorkout,
 } from '../services/storage';
 import { saveWorkoutToHealthKit } from '../services/healthKit';
 import { effectiveCompletedAt, isStaleSession } from '../services/sessionTimeout';
@@ -61,7 +62,21 @@ import {
   syncWorkout,
   syncSet,
   syncDeleteSet,
+  syncDeleteWorkout,
 } from '../services/syncService';
+
+/**
+ * A workout with no sets logged was opened, not done (a look at the day before
+ * the gym, a stray tap). Delete it here and in the cloud rather than leave it
+ * open: an open row is later closed by the server's hourly stale-session job
+ * and then reads as a finished workout with nothing in it.
+ */
+async function dropIfEmpty(workoutId: string, setCount: number): Promise<boolean> {
+  if (setCount > 0) return false;
+  await deleteWorkout(workoutId);
+  syncDeleteWorkout(workoutId).catch(e => console.log('Sync error:', e));
+  return true;
+}
 import { syncPartnerStatsAfterWorkout } from '../services/partnershipService';
 
 interface ActiveWorkoutState {
@@ -192,6 +207,12 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
         // Left open with no sets for hours (phone put away, app killed): close it at
         // its last set instead of resuming a session that ended yesterday.
         if (isStaleSession(workout.startedAt, sets)) {
+          if (await dropIfEmpty(workout.id, sets.length)) {
+            await clearActiveWorkoutState();
+            await liveActivityService.endAllActivities();
+            console.log(`Dropped empty stale workout ${workout.id}`);
+            return;
+          }
           const closed: Workout = {
             ...workout,
             completedAt: effectiveCompletedAt(workout.startedAt, sets, new Date().toISOString()),
@@ -471,8 +492,10 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
       if (choice === 'resume') return activeWorkout.workout.id;
       if (choice === 'cancel') return null;
       // 'discard': clear active state only — the workout row and its logged sets
-      // stay in storage (incomplete), so no data is ever lost by switching.
+      // stay in storage (incomplete), so no data is ever lost by switching. One
+      // with nothing logged is dropped instead.
       // (Inlined rather than calling cancelWorkout(), which is declared below.)
+      await dropIfEmpty(activeWorkout.workout.id, activeWorkout.sets.length);
       setActiveWorkout(null);
       setLastSessionData(null);
       await clearActiveWorkoutState();
@@ -622,14 +645,15 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   }, [activeWorkout, stopRestTimer, dismissWorkoutNotification]);
 
   const cancelWorkout = useCallback(async () => {
-    // Note: We keep the workout and sets in storage even if cancelled
-    // The user might want to continue later or review partial data
+    // A cancelled workout with sets stays in storage (incomplete) so partial
+    // data is kept; one with nothing logged was only looked at and is dropped.
+    if (activeWorkout) await dropIfEmpty(activeWorkout.workout.id, activeWorkout.sets.length);
     setActiveWorkout(null);
     setLastSessionData(null);
     await clearActiveWorkoutState();
     await stopRestTimer();
     await dismissWorkoutNotification();
-  }, [stopRestTimer, dismissWorkoutNotification]);
+  }, [activeWorkout, stopRestTimer, dismissWorkoutNotification]);
 
   const setCurrentExercise = useCallback((exerciseId: string) => {
     if (!activeWorkout) return;

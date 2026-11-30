@@ -21,6 +21,7 @@ import * as Crypto from 'expo-crypto';
 import { useData } from '../contexts/DataContext';
 import { useWorkout } from '../contexts/WorkoutContext';
 import { getSetsByWorkoutId, updateWorkout, deleteWorkout, clearActiveWorkoutState } from '../services/storage';
+import { syncDeleteWorkout } from '../services/syncService';
 import { WorkoutSet, PrimaryMuscleGroup, Template, TemplateType } from '../types';
 import { RootStackParamList } from '../navigation/types';
 import { formatWeightValue } from '../services/units';
@@ -248,6 +249,7 @@ export function WorkoutDetailScreen() {
                         style: 'destructive',
                         onPress: async () => {
                           await deleteWorkout(workoutId);
+                          syncDeleteWorkout(workoutId).catch(e => console.log('Sync error:', e));
                           await clearActiveWorkoutState();
                           refreshWorkouts();
                           navigation.goBack();

@@ -464,6 +464,11 @@ export function HealthDashboardScreen() {
               const template = flexInputs?.templates.find(t => t.id === slot.slot.templateId);
               if (template) handleStartSlot(template.id, template.locationId);
             }}
+            // Look first: the workout's exercises, with its own Start button.
+            onPreview={slot => {
+              const templateId = slot.template?.id ?? slot.slot.templateId;
+              navigation.navigate('TemplateDetail', { templateId });
+            }}
           />
         )}
         {volumeView?.deload && <DeloadBanner />}
